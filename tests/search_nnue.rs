@@ -5,8 +5,8 @@ use chatarunga::nnue::{
     AccStack, NnueNet, DEFAULT_QA, DEFAULT_QB, DEFAULT_SCALE, VERSION_DEEP_THREATS, VERSION_PAIRWISE, VERSION_SCRELU,
     VERSION_SCRELU_ASYM,
 };
-use chatarunga::search::{EvalMode, SearchLimits, Searcher, MATE_BOUND};
-use chatarunga::{see_ge, Board, MoveList, Rng};
+use chatarunga::search::{EvalMode, SearchLimits, Searcher, MATE_BOUND, MATE_SCORE};
+use chatarunga::{see_ge, Board, Color, Game, MoveList, Outcome, Rng};
 
 fn random_net(version: u32, king_buckets: usize, hl: usize, output_buckets: usize, seed: u64) -> NnueNet {
     let mut rng = Rng::new(seed);
@@ -155,6 +155,22 @@ fn search_finds_mate_in_1_and_2() {
     let rk = s.search(&kiwi, &[kiwi.hash], SearchLimits { soft_ms: Some(40), hard_ms: Some(40), ..Default::default() });
     assert!(kiwi.is_legal_tt_move(rk.best_move));
     assert!(rk.nodes > 0);
+}
+
+#[test]
+fn search_prefers_mate_to_fifty_move_draw() {
+    let mut s = Searcher::new(EvalMode::Classical, 8);
+    let limits = SearchLimits { max_depth: 4, ..Default::default() };
+    let mut g = Game::from_fen("7k/5Q2/6K1/8/8/8/P7/8 w - - 99 100").unwrap();
+    let r = s.search(&g.board, &g.history, limits);
+    g.apply_move(r.best_move);
+    assert_eq!(g.board.halfmove, 100);
+    assert_eq!(g.outcome(), Some(Outcome::Win(Color::White)));
+    assert_eq!(r.score, MATE_SCORE - 1);
+
+    // A rook check with a legal escape still draws.
+    let b = Board::from_fen("7k/8/5K2/8/8/8/8/4R3 w - - 99 100").unwrap();
+    assert_eq!(s.search(&b, &[b.hash], limits).score, 0);
 }
 
 #[test]
