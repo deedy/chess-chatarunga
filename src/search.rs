@@ -1805,7 +1805,19 @@ impl Searcher {
         self.pv_len[ply] = 0;
 
         if ply > 0 {
-            if b.halfmove >= 100 || b.is_insufficient_material() || self.is_repetition(b.hash, b.halfmove) {
+            if b.halfmove >= 100 {
+                // Checkmate takes precedence over the fifty-move draw. FEN parsing
+                // permits a missing king, so check for it before querying attacks.
+                if b.piece_bb(b.side, Piece::King) != 0 && b.in_check() {
+                    let mut evasions = MoveList::new();
+                    b.legal_moves(&mut evasions);
+                    if evasions.is_empty() {
+                        return -MATE_SCORE + ply as i32;
+                    }
+                }
+                return 0;
+            }
+            if b.is_insufficient_material() || self.is_repetition(b.hash, b.halfmove) {
                 return 0;
             }
             let r_alpha = alpha.max(-MATE_SCORE + ply as i32);
